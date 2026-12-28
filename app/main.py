@@ -15,7 +15,34 @@ SERVICE_DESCRIPTIONS = {
 st.set_page_config("Smart Agriculture Portal", page_icon="🌱", layout="wide")
 inject_css()
 
-px = st.cache_data(data.load)()
+
+@st.cache_data(show_spinner=False)
+def _load_pixels():
+    return data.load()
+
+
+@st.cache_data(show_spinner=False)
+def _load_params(key: str):
+    return yaml.safe_load(open(f"services/{key}/params.yaml"))
+
+
+@st.cache_data(show_spinner=False)
+def _load_features(key: str):
+    return pd.read_csv(f"services/{key}/features.csv")
+
+
+@st.cache_data(show_spinner=False)
+def _load_pivots(radius_m: float):
+    return pivots(_load_pixels(), radius_m)
+
+
+@st.cache_data(show_spinner=False)
+def _run_view(key: str, site, params_items: tuple):
+    p = {k: dict(v) if isinstance(v, tuple) else v for k, v in params_items}
+    return engines[key].view(_load_pixels(), site, p)
+
+
+px = _load_pixels()
 version = pathlib.Path("VERSION").read_text().strip() if pathlib.Path("VERSION").exists() else "1.0"
 engines = {
     d.parent.name: importlib.import_module(f"services.{d.parent.name}.engine")
@@ -34,19 +61,24 @@ with st.sidebar:
     engine, site, site_box = engines[key], None, st.empty()
     if engine.SCOPE == "field":
         st.markdown("**Field & telemetry**")
-    p = ui.params(key, yaml.safe_load(open(f"services/{key}/params.yaml")))
+    p = ui.params(key, _load_params(key))
     if engine.SCOPE == "field":
-        sites = {s[0]: s for s in pivots(px, p["pivot_radius_m"])}
+        sites = {s[0]: s for s in _load_pivots(p["pivot_radius_m"])}
         site = sites[site_box.selectbox("Field (pivot)", list(sites))]
-    df, message = ui.readings(site[0]) if key == "vri" else (None, None)
-    if df is not None and not df.empty and st.toggle("Use latest sensor readings"):
-        last = df[df.ts == df.groupby("node_id").ts.transform("max")]
-        p["_live"] = last.groupby("node_id").vwc.mean().to_dict()
+    use_live = st.toggle("Use latest sensor readings") if key == "vri" else False
+    if use_live:
+        df, message = ui.readings(site[0])
+        if message:
+            st.caption(message)
+        elif df is not None and not df.empty:
+            last = df[df.ts == df.groupby("node_id").ts.transform("max")]
+            p["_live"] = tuple(sorted(last.groupby("node_id").vwc.mean().to_dict().items()))
 
 eyebrow = f"AREA-WIDE ANALYSIS · {len(px):,} PIXELS" if engine.SCOPE == "area" else f"FIELD PRESCRIPTION · {site[0]}"
 render_hero(eyebrow, engine.TITLE, SERVICE_DESCRIPTIONS.get(key, ""))
 
-r = engine.view(px, site, p)
+params_items = tuple(sorted((k, tuple(v.items()) if isinstance(v, dict) else v) for k, v in p.items()))
+r = _run_view(key, site, params_items)
 if r["note"]:
     st.error(r["note"])
 
@@ -79,7 +111,7 @@ with tabs[1]:
         st.dataframe(table, hide_index=True, use_container_width=True)
 
 with tabs[2]:
-    feats = pd.read_csv(f"services/{key}/features.csv")
+    feats = _load_features(key)
     working = int(feats["status"].astype(str).str.startswith("working").sum())
     planned = int((feats["status"].astype(str).str.startswith("planned")).sum())
     fc1, fc2, fc3 = st.columns(3)

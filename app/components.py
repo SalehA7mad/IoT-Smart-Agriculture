@@ -1,4 +1,4 @@
-import json, pathlib, pandas as pd, pydeck as pdk, streamlit as st
+import json, pathlib, re, pandas as pd, pydeck as pdk, streamlit as st
 from app.styles import render_suitability_legend
 
 PALETTE = {
@@ -7,6 +7,24 @@ PALETTE = {
     "S3": [230, 168, 46, 205],
     "N": [194, 70, 58, 205],
 }
+
+
+@st.cache_data(show_spinner=False)
+def _load_geojson():
+    return json.loads(pathlib.Path("data/area_tiles_1km.geojson").read_text())
+
+
+@st.cache_data(show_spinner=False)
+def _build_polygons(lons: tuple, lats: tuple):
+    return [
+        [
+            [round(x - 0.00052, 5), round(y - 0.00045, 5)],
+            [round(x + 0.00052, 5), round(y - 0.00045, 5)],
+            [round(x + 0.00052, 5), round(y + 0.00045, 5)],
+            [round(x - 0.00052, 5), round(y + 0.00045, 5)],
+        ]
+        for x, y in zip(lons, lats)
+    ]
 
 
 def params(key, spec):
@@ -29,7 +47,6 @@ def params(key, spec):
 
 
 def _numeric_color(t):
-    # Warm sand -> emerald -> deep hydro teal
     if t < 0.5:
         u = t * 2
         return [int(232 - 188 * u), int(238 - 88 * u), int(218 - 108 * u), 195]
@@ -50,22 +67,13 @@ def show_map(r, layer, zoom):
         color = [PALETTE[v] for v in c[layer]]
         render_suitability_legend()
 
-    d = c[["pixel_id", "tile_id", layer]].assign(
-        color=color,
-        polygon=[
-            [
-                [x - 0.00052, y - 0.00045],
-                [x + 0.00052, y - 0.00045],
-                [x + 0.00052, y + 0.00045],
-                [x - 0.00052, y + 0.00045],
-            ]
-            for x, y in zip(c.lon, c.lat)
-        ],
-    )
+    polygons = _build_polygons(tuple(c.lon.tolist()), tuple(c.lat.tolist()))
+    d = c[["pixel_id", "tile_id", layer]].assign(color=color, polygon=polygons)
+
     layers = [
         pdk.Layer(
             "GeoJsonLayer",
-            json.loads(pathlib.Path("data/area_tiles_1km.geojson").read_text()),
+            _load_geojson(),
             filled=False,
             get_line_color=[115, 132, 124, 150],
             line_width_min_pixels=1,
@@ -113,23 +121,41 @@ def show_map(r, layer, zoom):
     )
 
 
+@st.cache_data(ttl=9, show_spinner=False)
+def _fetch_recent(field_id: str):
+    from core import db
+
+    return pd.DataFrame(
+        db.recent(field_id), columns=["node_id", "ts", "depth_cm", "vwc"]
+    )
+
+
+def _safe_db_reason(exc: Exception) -> str:
+    msg = str(exc).lower()
+    if "password authentication failed" in msg:
+        return "Password authentication failed — verify the database password in DATABASE_URL."
+    if "tenant or user not found" in msg:
+        return "Pooler user or project ref not found — copy the exact Session pooler URI from Supabase."
+    if "timeout" in msg or "timed out" in msg:
+        return "Connection timed out — check that the Supabase project is active (not paused)."
+    if "name or service not known" in msg or "could not translate host" in msg:
+        return "Database host could not be resolved — check the hostname in DATABASE_URL."
+    cleaned = re.sub(r"postgresql://\S+", "[DATABASE_URL]", str(exc)).splitlines()[0]
+    return cleaned[:140]
+
+
 def readings(field_id):
     """Return (frame, error). Frame is None without a database."""
     from core import db
 
-    if not db.URL:
-        return None, "Set DATABASE_URL to see sensor data."
+    if not db._get_url():
+        return None, "Set DATABASE_URL in environment or Streamlit Secrets to see sensor data."
     try:
-        return (
-            pd.DataFrame(
-                db.recent(field_id), columns=["node_id", "ts", "depth_cm", "vwc"]
-            ),
-            None,
-        )
-    except Exception:
+        return _fetch_recent(field_id), None
+    except Exception as exc:
         return (
             None,
-            "Cannot reach the database. Check DATABASE_URL and that the Supabase project is not paused.",
+            f"Cannot reach the database ({_safe_db_reason(exc)})",
         )
 
 

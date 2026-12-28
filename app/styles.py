@@ -39,8 +39,7 @@ html, body, [class*="css"], .stApp {
 
 /* Keep top bar subtle */
 header[data-testid="stHeader"] {
-    background: rgba(244, 247, 245, 0.85);
-    backdrop-filter: blur(8px);
+    background: #F4F7F5;
     border-bottom: 1px solid rgba(215, 226, 220, 0.7);
 }
 
