@@ -42,7 +42,7 @@ def params(key, spec):
                         if isinstance(lo, list)
                         else st.slider(label, lo, hi, dflt, **kw)
                     )
-        st.form_submit_button("Run analysis", type="primary", use_container_width=True)
+        st.form_submit_button("Run analysis", type="primary", width="stretch")
     return p
 
 
@@ -157,7 +157,7 @@ def show_map(r, layer, zoom):
     st.pydeck_chart(
         pdk.Deck(
             layers=layers,
-            map_style="light",
+            map_style="dark" if st.session_state.get("dark") else "light",
             tooltip={
                 "text": "{pixel_id}\n{tile_id}\n" + layer + ": {" + layer + "}",
                 "style": {
@@ -171,7 +171,8 @@ def show_map(r, layer, zoom):
                 latitude=c.lat.mean(), longitude=c.lon.mean(), zoom=zoom
             ),
         ),
-        use_container_width=True,
+        width="stretch",
+        height=330,
     )
 
 
@@ -248,5 +249,5 @@ def sensor_panel(df, message):
         st.dataframe(
             latest.sort_values(["node_id", "depth_cm"]),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
