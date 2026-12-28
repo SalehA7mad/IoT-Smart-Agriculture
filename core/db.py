@@ -1,4 +1,4 @@
-import os, psycopg
+import os
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -22,6 +22,10 @@ def connect():
     url = _get_url()
     if not url:
         raise RuntimeError("DATABASE_URL is not configured.")
+    try:
+        import psycopg
+    except Exception as exc:
+        raise RuntimeError("Database driver unavailable in this environment.") from exc
     return psycopg.connect(url, connect_timeout=10)
 
 

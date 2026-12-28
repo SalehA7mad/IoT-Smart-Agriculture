@@ -186,6 +186,8 @@ def _fetch_recent(field_id: str):
 
 def _safe_db_reason(exc: Exception) -> str:
     msg = str(exc).lower()
+    if "database driver unavailable" in msg:
+        return "Database driver is unavailable in this runtime — sensor readings are offline."
     if "password authentication failed" in msg:
         return "Password authentication failed — verify the database password in DATABASE_URL."
     if "tenant or user not found" in msg:
