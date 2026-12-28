@@ -1,0 +1,8 @@
+feature,status
+FAO suitability classes,working
+AHP weights and consistency ratio,working
+Weighted overlay with slope constraint,working (simulated layers)
+Recommendation JSON,working
+Boundary upload and GeoTIFF export,planned
+Climate scenarios,planned
+Expert approval,planned

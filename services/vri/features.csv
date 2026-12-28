@@ -1,0 +1,13 @@
+feature,doc_section,status
+Soil-water balance and trigger,3.3,working (simplified)
+Sensor assimilation,5.4,working (simulated nodes)
+Management zones (k-means),3.2,working (soil AWC only)
+Sector speed and duty cycle prescription,3.3,working
+CSV export,2.2,working
+Schedule optimizer and energy tariffs,3.2,planned
+Hydraulic check,3.3,planned (needs nozzle and pump data)
+Controller translator (ISOXML),3.2,planned
+As-applied and feedback,5.5,planned (needs pivot telemetry)
+Alerts,3.2,planned
+Approval state machine,3.4,planned
+Yield and business KPIs,4,planned (needs yield and cost data)

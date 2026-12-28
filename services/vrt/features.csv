@@ -1,0 +1,10 @@
+feature,status
+Robust z-score QA,working
+Ordinary kriging with variance,working (100 m grid; document says 20 m; variogram not fitted)
+K-means zones,working (minimum area planned)
+N balance,working
+EONR and sensor index,planned
+Rate limits and budget,working (exclusions planned)
+Timing gate,working (rain and split rule only)
+CSV and GeoJSON prescription,working
+KPI accuracy,planned (needs field data)
