@@ -5,5 +5,5 @@ psycopg==3.3.11
 psycopg-binary==3.3.11
 pydeck==0.9.4
 python-dotenv==1.2.4
-PyYAML==6.0.3
+PyYAML==6.0.5
 streamlit==1.69.0

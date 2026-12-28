@@ -2,8 +2,9 @@ import importlib, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import pandas as pd, streamlit as st, yaml
 from app import components as ui
+from app.i18n import AR, EN, t
 from app.styles import inject_css, render_hero, render_sidebar_brand
-from core import data
+from core import data, weather
 from core.geo import pivots
 
 SERVICE_DESCRIPTIONS = {
@@ -51,6 +52,11 @@ engines = {
 
 with st.sidebar:
     render_sidebar_brand(version)
+    lang = st.radio(t(AR, "language") if "lang" not in st.session_state else t(st.session_state.lang, "language"), [AR, EN], format_func=lambda x: x, horizontal=True, key="portal_language")
+    st.session_state.lang = lang
+    tr = lambda key_name: t(lang, key_name)
+    view_mode = st.radio("واجهة العرض / View", [tr("simple"), tr("expert")], horizontal=True)
+    expert = view_mode == tr("expert")
     st.markdown("**Service module**")
     key = st.radio(
         "Service",
@@ -61,10 +67,36 @@ with st.sidebar:
     engine, site, site_box = engines[key], None, st.empty()
     if engine.SCOPE == "field":
         st.markdown("**Field & telemetry**")
-    p = ui.params(key, _load_params(key))
+    if expert:
+        p = ui.params(key, _load_params(key))
+        weather_mode = t(lang, "weather_manual")
+    else:
+        spec = _load_params(key)
+        p = ui.simple_params(key, spec, lang)
+        weather_mode = st.radio(
+            tr("weather_live") if key in ("vri", "vrt") else tr("weather_manual"),
+            [tr("weather_live"), tr("weather_manual")], horizontal=True,
+            key=f"{key}.weather_mode",
+        )
     if engine.SCOPE == "field":
         sites = {s[0]: s for s in _load_pivots(p["pivot_radius_m"])}
         site = sites[site_box.selectbox("Field (pivot)", list(sites))]
+    weather_result = None
+    if key in ("vri", "vrt"):
+        if weather_mode == tr("weather_live"):
+            with st.spinner(tr("live_data") + "..."):
+                weather_result, weather_error = weather.fetch_forecast()
+            if weather_error:
+                st.caption(weather_error)
+            elif weather_result:
+                if key == "vri":
+                    p["et0"] = weather_result["et0_mm"] or p["et0"]
+                    p["rain_mm"] = weather_result["rain_7d_mm"]
+                else:
+                    p["rain_mm"] = weather_result["rain_48h_mm"]
+                st.caption(f"{tr('live_data')}: ET0={weather_result['et0_mm']} mm, rain 48h={weather_result['rain_48h_mm']} mm")
+        else:
+            st.caption(tr("live_unavailable"))
     use_live = st.toggle("Use latest sensor readings") if key == "vri" else False
     if use_live:
         df, message = ui.readings(site[0])
@@ -74,22 +106,31 @@ with st.sidebar:
             last = df[df.ts == df.groupby("node_id").ts.transform("max")]
             p["_live"] = tuple(sorted(last.groupby("node_id").vwc.mean().to_dict().items()))
 
-eyebrow = f"AREA-WIDE ANALYSIS · {len(px):,} PIXELS" if engine.SCOPE == "area" else f"FIELD PRESCRIPTION · {site[0]}"
-render_hero(eyebrow, engine.TITLE, SERVICE_DESCRIPTIONS.get(key, ""))
+eyebrow = f"{'تحليل مساحة المزرعة' if lang == AR else 'AREA-WIDE ANALYSIS'} · {len(px):,}" if engine.SCOPE == "area" else f"{'وصية الحقل' if lang == AR else 'FIELD PRESCRIPTION'} · {site[0]}"
+render_hero(eyebrow, engine.TITLE, SERVICE_DESCRIPTIONS.get(key, "") if expert else {
+    "lsa": "اعرف أقرب محاصيل مناسبة لأرضك والعائق الرئيسي بوضوح." if lang == AR else "Find the best crop for this land and the main limiting factor.",
+    "vri": "احصل على كمية الري المقترحة بالحقل وبحسب حالة التربة والطقس." if lang == AR else "Get the field irrigation amount based on soil state and weather.",
+    "vrt": "اعرف هل التسميد مناسب الآن أو يحتاج تأجيلًا أو تقسيم الجرعة." if lang == AR else "Know whether to apply, hold, or split the fertiliser dose.",
+}[key])
 
 params_items = tuple(sorted((k, tuple(v.items()) if isinstance(v, dict) else v) for k, v in p.items()))
 r = _run_view(key, site, params_items)
 if r["note"]:
     st.error(r["note"])
 
-for col, (name, v) in zip(st.columns(len(r["metrics"])), r["metrics"].items()):
+ui.recommendation_card(key, r, lang, weather_result)
+
+if not expert:
+    st.caption(tr("simulated_data") if key == "lsa" or key == "vrt" else tr("simulated_data"))
+
+for col, (name, v) in zip(st.columns(len(r["metrics"]), gap="small"), r["metrics"].items()):
     col.metric(
         name,
         v if isinstance(v, str) else f"{v:,.2f}" if abs(v) < 1 else f"{v:,.0f}",
     )
 
 tabs = st.tabs(
-    ["Map", "Tables and why", "Features"] + (["Sensor feed"] if key == "vri" else [])
+    [tr("map"), tr("why"), tr("features")] + ([tr("sensor_feed")] if key == "vri" else [])
 )
 with tabs[0]:
     top_l, top_r = st.columns([1.4, 2.6])
@@ -108,7 +149,10 @@ with tabs[0]:
 with tabs[1]:
     for name, table in r["tables"].items():
         st.subheader(name)
-        st.dataframe(table, hide_index=True, use_container_width=True)
+        st.markdown(
+            table.to_html(index=False, escape=True, classes="agri-data-table"),
+            unsafe_allow_html=True,
+        )
 
 with tabs[2]:
     feats = _load_features(key)
@@ -118,7 +162,10 @@ with tabs[2]:
     fc1.metric("Total features", f"{len(feats)}")
     fc2.metric("Working", f"{working}")
     fc3.metric("Planned", f"{planned}")
-    st.dataframe(feats, hide_index=True, use_container_width=True)
+    st.markdown(
+        feats.to_html(index=False, escape=True, classes="agri-data-table"),
+        unsafe_allow_html=True,
+    )
 
 if key == "vri":
     with tabs[3]:

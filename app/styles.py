@@ -113,6 +113,52 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
     background: #F9FCFA;
 }
 
+/* Professional workspace layout */
+.main .block-container {
+    max-width: 1380px;
+    padding: 1.25rem 2rem 2.5rem;
+}
+
+section[data-testid="stSidebar"] {
+    min-width: 290px;
+    max-width: 320px;
+    background: linear-gradient(180deg, #F7FAF8 0%, #EDF3EF 100%);
+}
+
+.agri-hero {
+    border-left: 4px solid #17698A;
+    background: linear-gradient(135deg, #FFFFFF 0%, #F7FAF8 100%);
+}
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 0.35rem;
+    background: #EEF3F0;
+    border-radius: 12px;
+    padding: 0.35rem;
+}
+
+.stTabs [data-baseweb="tab"] {
+    border-radius: 9px;
+    padding: 0.65rem 1rem;
+}
+
+.stTabs [aria-selected="true"] {
+    background: #FFFFFF;
+    color: #104E68;
+    box-shadow: 0 2px 8px rgba(19,33,28,.08);
+}
+
+button[kind="secondary"] {
+    border-radius: 10px;
+    border: 1px solid #C9D8D1;
+}
+
+/* Bilingual display support */
+[data-testid="stAppViewContainer"]:has(.portal-ar) { direction: rtl; }
+
+.stAlert { border-radius: 14px; }
+div[data-testid="stNotification"] { border-radius: 14px; }
+
 /* Sidebar form submit button */
 section[data-testid="stSidebar"] button[kind="primaryFormSubmit"],
 section[data-testid="stSidebar"] .stFormSubmitButton button {
@@ -258,6 +304,31 @@ div[data-testid="stDataFrame"] {
     border-radius: 3px;
     display: inline-block;
 }
+
+/* HTML tables avoid a separate dataframe runtime dependency */
+.agri-data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    background: #FFFFFF;
+    border: 1px solid #D7E2DC;
+    border-radius: 12px;
+    font-size: 0.88rem;
+}
+.agri-data-table th {
+    background: #EDF3EF;
+    color: #52665E;
+    padding: 0.75rem;
+    text-align: right;
+    border-bottom: 1px solid #D7E2DC;
+}
+.agri-data-table td {
+    padding: 0.7rem 0.75rem;
+    border-bottom: 1px solid #EDF2EF;
+}
+.agri-data-table tr:last-child td { border-bottom: none; }
+.agri-data-table tr:hover td { background: #F8FBF9; }
 
 /* Download buttons */
 div[data-testid="stDownloadButton"] button {

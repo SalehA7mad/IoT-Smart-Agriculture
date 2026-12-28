@@ -46,6 +46,60 @@ def params(key, spec):
     return p
 
 
+def simple_params(key, spec, lang):
+    """Small set of everyday controls; expert controls remain available in Expert view."""
+    p = {k: v[4] for k, v in spec.items()}
+    ar = lang == "العربية"
+    with st.sidebar:
+        st.markdown(f"**{'الإعدادات الأساسية' if ar else 'Basic settings'}**")
+        if key == "lsa":
+            p["crop"] = st.selectbox("المحصول / Crop", ["wheat", "barley", "maize"], key="simple.lsa.crop")
+        elif key == "vri":
+            p["et0"] = st.slider("تبخر-نتح يومي (مم) / ET0", 1.0, 12.0, p["et0"], 0.5, key="simple.vri.et0")
+            p["rain_mm"] = st.slider("مطر متوقع (مم) / Rain", 0.0, 30.0, p["rain_mm"], 1.0, key="simple.vri.rain")
+            p["horizon"] = st.slider("فترة التنبؤ (يوم) / Horizon", 1, 7, p["horizon"], key="simple.vri.horizon")
+        else:
+            p["yield_t"] = st.slider("الإنتاج المستهدف (طن/هكتار) / Yield", 2.0, 10.0, p["yield_t"], 0.5, key="simple.vrt.yield")
+            p["rain_mm"] = st.slider("مطر 48 ساعة (مم) / Rain", 0.0, 40.0, p["rain_mm"], 1.0, key="simple.vrt.rain")
+    return p
+
+
+def recommendation_card(key, r, lang, weather=None):
+    ar = lang == "العربية"
+    if key == "lsa":
+        table = r["tables"]["Class areas (ha)"]
+        overall = r["metrics"].get("Mean score", 0)
+        title = f"{'الأرض مناسبة بمتوسط' if ar else 'Land suitability average'}: {overall:.0f}/100"
+        rec = ("الأرض صالحة؛ راجع المناطق المصنفة S1/S2 وأبرز عائق هو عامل التربة الأضعف."
+               if ar else "The land is suitable; review S1/S2 areas and the weakest soil factor.")
+        tone = "success"
+    elif key == "vri":
+        water = r["metrics"].get("Water (m3)", 0)
+        title = f"{'كمية مياه الري المقترحة' if ar else 'Recommended irrigation'}: {water:,.0f} m³"
+        rec = ("جرّب بري الكميات الموضحة داخل الخريطة قبل التوقف حسب المطر الحي."
+               if ar else "Apply the mapped quantities, adjusted for live rainfall.")
+        tone = "success" if water > 0 else "warning"
+    else:
+        gate = r["metrics"].get("Timing gate", "GO")
+        total = r["metrics"].get("Total N (kg)", 0)
+        title = f"{gate} · {total:,.0f} kg {'نيتروجين' if ar else 'N'}"
+        if gate == "HOLD":
+            rec = "أجّل التسميد؛ المطر المتوقع قد يغسل النيتروجين." if ar else "Hold fertiliser; forecast rain may wash nitrogen away."
+            tone = "danger"
+        elif gate == "SPLIT":
+            rec = "قسّم الجرعة على دفعتين لتقليل الخسارة." if ar else "Split the dose into two applications."
+            tone = "warning"
+        else:
+            rec = "الطقس مناسب للتسميد الآن." if ar else "Weather is suitable for fertiliser application now."
+            tone = "success"
+    if tone == "danger":
+        st.error(f"**{title}**\n\n{rec}")
+    elif tone == "warning":
+        st.warning(f"**{title}**\n\n{rec}")
+    else:
+        st.success(f"**{title}**\n\n{rec}")
+
+
 def _numeric_color(t):
     if t < 0.5:
         u = t * 2
